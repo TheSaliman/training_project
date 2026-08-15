@@ -13,11 +13,11 @@ class Book(SQLModel, table=True):
     author: Optional["Author"] = Relationship(back_populates='books')
     publisher: Optional["Publisher"] = Relationship(back_populates='books')
 
-# class AuthorBase:
-
-class Author(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
+class AuthorBase(SQLModel):
     name: str = Field(index=True)
+
+class Author(AuthorBase, table=True):
+    id: int | None = Field(default=None, primary_key=True)
 
     books: list["Book"] = Relationship(back_populates='author')
 
