@@ -2,7 +2,8 @@ import re
 
 from sqlmodel import Session, col, or_, and_, select, text
 from app.models import Book
-from app.embedding import embed_text
+from app.embedding import embed_query
+from app.indexing import clean_persian_text
 
 def save_books(session: Session, books: list[dict[str, str]]) -> int:
     inserted = 0
@@ -48,29 +49,31 @@ def _search_books(session, query: str):
 
 
 def semantic_search_books(session: Session, query: str, limit: int = 10) -> list[dict]:
-    query = query.strip()
-    if not query:
+    clean_q = clean_persian_text(query)
+    if not clean_q:
         return []
-    
-    query_vector = embed_text(query)
-    
+
+    query_vector = embed_query(clean_q)
+
     sql = text("""
-    SELECT
-        b.id,
-        b.title,
-        b.author,
-        b.publisher,
-        be.searchable_text,
-        1 - (be.embedding <=> CAST(:query_vector AS vector))
-            AS similarity
-    FROM book_embeddings AS be
-    JOIN books AS b
-        ON b.id = be.book_id
-    ORDER BY be.embedding <=> CAST(:query_vector AS vector)
-    LIMIT :limit
+        SELECT
+            b.id,
+            b.title,
+            b.author,
+            b.publisher,
+            1 - (be.embedding <=> CAST(:query_vector AS vector)) AS similarity
+        FROM book_embeddings AS be
+        JOIN books AS b ON b.id = be.book_id
+        ORDER BY be.embedding <=> CAST(:query_vector AS vector)
+        LIMIT :limit
     """)
 
-    rows = session.execute(sql, {"query_vector": str(query_vector), "limit": limit}).mappings().all()
+    rows = session.execute(
+        sql,
+        {
+            "query_vector": str(query_vector),
+            "limit": limit,
+        },
+    ).mappings().all()
 
     return [dict(row) for row in rows]
-

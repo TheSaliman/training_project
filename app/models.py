@@ -32,5 +32,5 @@ class BookEmbedding(SQLModel, table=True):
     )
 
     embedding: list[float] = Field(
-        sa_column=Column(Vector(384), nullable=False)
+        sa_column=Column(Vector(768), nullable=False)
     )
