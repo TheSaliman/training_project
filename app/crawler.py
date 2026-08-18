@@ -66,7 +66,8 @@ def crawl_known_site(netloc:str, driver: webdriver):
         onebook = {'title':'', 'author':'', 'publisher':''}
         for k in onebook:
             try:
-                onebook[k] = card.find_element(By.CSS_SELECTOR, config[k]).text.strip()
+                onebook[k] = card.find_element(By.CSS_SELECTOR, config[k]).text
+                onebook[k] = onebook[k].strip() if onebook[k] is not None else 'UNKNOWN'
             except NoSuchElementException:
                 onebook[k] = 'UNKNOWN' 
 

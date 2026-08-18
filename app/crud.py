@@ -1,9 +1,8 @@
 import re
 
-from sqlmodel import Session, col, or_, and_, select
-
+from sqlmodel import Session, col, or_, and_, select, text
 from app.models import Book
-
+from app.embedding import embed_text
 
 def save_books(session: Session, books: list[dict[str, str]]) -> int:
     inserted = 0
@@ -12,11 +11,12 @@ def save_books(session: Session, books: list[dict[str, str]]) -> int:
             select(Book).where(
                 Book.title == item["title"],
                 Book.author == item["author"],
+                Book.publisher == item["publisher"]
             )
         ).first()
 
         if existing is None:
-            session.add(Book(title=item["title"], author=item["author"]))
+            session.add(Book(title=item["title"], author=item["author"], publisher=item["publisher"]))
             inserted += 1
 
     session.commit()
@@ -45,3 +45,32 @@ def _search_books(session, query: str):
     )
 
     return session.exec(statement).all()
+
+
+def semantic_search_books(session: Session, query: str, limit: int = 10) -> list[dict]:
+    query = query.strip()
+    if not query:
+        return []
+    
+    query_vector = embed_text(query)
+    
+    sql = text("""
+    SELECT
+        b.id,
+        b.title,
+        b.author,
+        b.publisher,
+        be.searchable_text,
+        1 - (be.embedding <=> CAST(:query_vector AS vector))
+            AS similarity
+    FROM book_embeddings AS be
+    JOIN books AS b
+        ON b.id = be.book_id
+    ORDER BY be.embedding <=> CAST(:query_vector AS vector)
+    LIMIT :limit
+    """)
+
+    rows = session.execute(sql, {"query_vector": str(query_vector), "limit": limit}).mappings().all()
+
+    return [dict(row) for row in rows]
+
