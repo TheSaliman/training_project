@@ -93,15 +93,16 @@ def clean_html(raw_html: str) -> str:
     content = soup.body if soup.body else soup
     
     # Alternatively, you can use `content.get_text(separator="\n", strip=True)`
-    return content.prettify()[:25000]  # Truncate to a safe token limit if needed
+    return content.prettify()  # Truncate to a safe token limit if needed
 
 
 def extract_books_from_html(html_content: str) -> list[dict]:
-    api_key = os.getenv("OPENROUTER_API_KEY")
-    if not api_key:
-        raise ValueError("OPENROUTER_API_KEY environment variable is not set.")
+    # api_key = os.getenv("OPENROUTER_API_KEY")
+    # if not api_key:
+    #     raise ValueError("OPENROUTER_API_KEY environment variable is not set.")
 
     cleaned_content = clean_html(html_content)
+
 
     system_prompt = (
         """
@@ -111,26 +112,22 @@ def extract_books_from_html(html_content: str) -> list[dict]:
         '- "title": string (Book title)\n'
         '- "author": string (Author name, or "Unknown" if not specified)\n'
         '- "publisher": string (Publisher name, or "Unknown" if not specified)\n\n
-        Do not include markdown code block formatting (e.g., ```json), just return raw JSON.
+        Do not include markdown code block formatting (e.g., ```json), just return raw JSON.\n
         """
     )
 
     user_prompt = f"HTML Content:\n{cleaned_content}"
 
     response = requests.post(
-        url="https://openrouter.ai/api/v1/chat/completions",
+        url="http://192.168.0.110:11435/api/generate",
         headers={
-            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         },
         json={
-            "model": "dots-studio/dots-3-note-preview:free",
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-        ],
-        # If the model supports response_format, json_object ensures pure JSON
-        "response_format": {"type": "json_object"}
+            "model": "gemma3",
+            "prompt": system_prompt + user_prompt,
+            "options":{"temperature": 0.2},
+            "stream": False
         }
     )
 
@@ -139,7 +136,7 @@ def extract_books_from_html(html_content: str) -> list[dict]:
         return []
 
     result = response.json()
-    raw_reply = result["choices"][0]["message"]["content"].strip()
+    raw_reply = result["response"].strip()
 
     # Clean markdown fences if the model included them despite instructions
     if raw_reply.startswith("```"):
