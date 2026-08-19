@@ -37,8 +37,7 @@ def index_all_books(session: Session, batch_size: int = 32) -> int:
         batch = books[start:start + batch_size]
         texts = [book_to_searchable_text(b) for b in batch]
 
-        # Embed using the passage-prefix embedder
-        vectors = embed_passages(texts, batch_size=batch_size)
+        vectors = embed_passages(texts)
 
         for book, text, vector in zip(batch, texts, vectors):
             existing = session.exec(

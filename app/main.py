@@ -47,7 +47,7 @@ def index_all(
 
     return {
         "indexed_books": count,
-        "dimensions": 384,
+        "dimensions": 4096,
     }
 
 @app.post("/semantic-search-books", response_model=list[Book])
