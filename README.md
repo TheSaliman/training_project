@@ -15,6 +15,6 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 use  
 ```bash
-fastapi run app/main.py --host 0.0.0.0 --port 8000
+python main.py
 ```
-for the api
+for the api and the gradio ui (served at `http://localhost:8000`)

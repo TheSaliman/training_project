@@ -1,16 +1,22 @@
 from typing import List, Union
 import requests
 
-MODEL_NAME = "qwen3-embedding:latest"
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+EMBEDDER_URL = os.getenv("EMBEDDER_URL")
+EMBEDDER_MODEL = os.getenv("EMBEDDER_MODEL")
 
 def encode(sentences: str | list[str]):
     response = requests.post(
-        url="http://192.168.0.111:11434/api/embed",
+        url=EMBEDDER_URL,
         headers={
             "Content-Type": "application/json",
         },
         json={
-            "model": MODEL_NAME,
+            "model": EMBEDDER_MODEL,
             "input": sentences
         }
     )

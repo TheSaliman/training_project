@@ -12,12 +12,22 @@ import json
 import requests
 from bs4 import BeautifulSoup
 
+from dotenv import load_dotenv
+
+from app.services.clean import html_to_text
+
+load_dotenv()
+
+EXTRACTOR_URL = os.getenv("EXTRACTOR_URL", "http://192.168.0.110:11435/api/generate")
+EXTRACTOR_MODEL = os.getenv("EXTRACTOR_MODEL", "gemma4:latest")
+
 website_configs = {
     'bookroom.ir':{
         'cards': 'div.flex.flex-col.justify-between.w-full',
         'title': '.text-xl.text-custom-text-1.mb-1',
         'author': "a[href*='author-']",
         'publisher': "a[href*='publications-']",
+        'cover_url': 'img',
 
     },
     'lib.eshia.ir':{
@@ -25,6 +35,7 @@ website_configs = {
        'title': '.BookName-sub',
        'author': '.BookAuthor-sub',
        'publisher': '---',
+       'cover_url': 'img',
     }
 }
 
@@ -44,16 +55,21 @@ def crawl_books(url: str) -> list[dict[str, str]]:
         driver.get(url)
 
         if netloc in website_configs:
-            return crawl_known_site(netloc, driver)
-        else:
-            return crawl_unknown_site(netloc, driver)
+            try:
+                books = crawl_known_site(netloc, driver)
+                if books:
+                    return books
+            except Exception:
+                pass
+            print(f"CSS extraction failed for {netloc}, falling back to LLM")
+        return crawl_unknown_site(netloc, driver)
 
     finally:
         driver.quit()
 
 
 
-def crawl_known_site(netloc:str, driver: webdriver):
+def crawl_known_site(netloc: str, driver: webdriver):
     config = website_configs[netloc]
     cards = WebDriverWait(driver, 15).until(
         EC.presence_of_all_elements_located(
@@ -63,37 +79,48 @@ def crawl_known_site(netloc:str, driver: webdriver):
     books: list[dict[str, str]] = []
 
     for card in cards:
-        onebook = {'title':'', 'author':'', 'publisher':''}
+        onebook = {'title': '', 'author': '', 'publisher': '', 'cover_url': ''}
         for k in onebook:
             try:
-                onebook[k] = card.find_element(By.CSS_SELECTOR, config[k]).text
+                el = card.find_element(By.CSS_SELECTOR, config[k])
+                onebook[k] = el.get_attribute('src') if k == 'cover_url' else el.text
                 onebook[k] = onebook[k].strip() if onebook[k] is not None else 'UNKNOWN'
             except NoSuchElementException:
-                onebook[k] = 'UNKNOWN' 
+                if k == 'cover_url':
+                    try:
+                        el = driver.find_element(By.CSS_SELECTOR, "meta[property='og:image']")
+                        onebook[k] = el.get_attribute('content') or 'UNKNOWN'
+                    except NoSuchElementException:
+                        onebook[k] = 'UNKNOWN'
+                else:
+                    onebook[k] = 'UNKNOWN'
 
         if onebook['title'] != 'UNKNOWN':
-            books.append({"title": onebook['title'], "author": onebook['author'], "publisher": onebook['publisher']})
+            books.append({
+                "title": onebook['title'],
+                "author": onebook['author'],
+                "publisher": onebook['publisher'],
+                "cover_url": onebook['cover_url'],
+            })
 
     return books
 
 
 
 def crawl_unknown_site(url: str, driver: webdriver):
+    wait = WebDriverWait(driver, 10)
+    wait.until(
+        lambda d: d.execute_script(
+            "return document.readyState"
+        ) == "complete"
+    )
+
     html = driver.page_source
     books = extract_books_from_html(html)
     
     return books
 
-def clean_html(raw_html: str) -> str:
-    soup = BeautifulSoup(raw_html, "html.parser")
 
-    for tag in soup(["script", "style", "nav", "footer", "header", "svg", "noscript"]):
-        tag.decompose()
-
-    content = soup.body if soup.body else soup
-    
-    # Alternatively, you can use `content.get_text(separator="\n", strip=True)`
-    return content.prettify()  # Truncate to a safe token limit if needed
 
 
 def extract_books_from_html(html_content: str) -> list[dict]:
@@ -101,7 +128,7 @@ def extract_books_from_html(html_content: str) -> list[dict]:
     # if not api_key:
     #     raise ValueError("OPENROUTER_API_KEY environment variable is not set.")
 
-    cleaned_content = clean_html(html_content)
+    cleaned_content = html_to_text(html_content)
 
 
     system_prompt = (
@@ -111,7 +138,11 @@ def extract_books_from_html(html_content: str) -> list[dict]:
         Return ONLY a valid JSON array of objects with the following keys:\n
         '- "title": string (Book title)\n'
         '- "author": string (Author name, or "Unknown" if not specified)\n'
-        '- "publisher": string (Publisher name, or "Unknown" if not specified)\n\n
+        '- "translator": string (Translator name, or "Unknown" if not specified)\n'
+        '- "publisher": string (Publisher name, or "Unknown" if not specified)\n'
+        '- "shabak": string (شابک / ISBN number, or "Unknown" if not specified)\n'
+        '- "pages": integer (number of pages, or "Unknown" if not specified)\n'
+        '- "cover_url": string (URL of the book cover image, or "Unknown" if not available)\n\n
         Do not include markdown code block formatting (e.g., ```json), just return raw JSON.\n
         """
     )
@@ -119,14 +150,14 @@ def extract_books_from_html(html_content: str) -> list[dict]:
     user_prompt = f"HTML Content:\n{cleaned_content}"
 
     response = requests.post(
-        url="http://192.168.0.110:11435/api/generate",
+        url=EXTRACTOR_URL,
         headers={
             "Content-Type": "application/json",
         },
         json={
-            "model": "gemma3",
-            "prompt": system_prompt + user_prompt,
-            "options":{"temperature": 0.2},
+            "model": EXTRACTOR_MODEL,
+            "prompt": user_prompt,
+            "system": system_prompt,
             "stream": False
         }
     )
