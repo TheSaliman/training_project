@@ -159,7 +159,8 @@ def extract_books_from_html(html_content: str) -> list[dict]:
             "prompt": user_prompt,
             "system": system_prompt,
             "stream": False
-        }
+        },
+        timeout=120
     )
 
     if response.status_code != 200:

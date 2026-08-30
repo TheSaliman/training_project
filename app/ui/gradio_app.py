@@ -6,7 +6,9 @@ import os
 
 load_dotenv()
 
-FASTAPI_BASE = os.getenv("FASTAPI_HOST", "http://127.0.0.1") + ':' + os.getenv("FASTAPI_PORT", "8000")
+_host = os.getenv("FASTAPI_HOST", "http://127.0.0.1").rstrip("/")
+_port = os.getenv("FASTAPI_PORT", "8000")
+FASTAPI_BASE = (_host if _host.startswith("http") else f"http://{_host}") + f":{_port}"
 
 
 def run_crawl(url):
@@ -16,6 +18,7 @@ def run_crawl(url):
         resp = httpx.post(
             f"{FASTAPI_BASE}/books/crawl",
             params={"url": url},
+            timeout=300.0,
         )
         resp.raise_for_status()
         result = resp.json()

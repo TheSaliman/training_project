@@ -26,7 +26,7 @@ if __name__ == "__main__":
     from dotenv import load_dotenv
 
     load_dotenv()
-    FASTAPI_HOST = os.getenv("FASTAPI_HOST")
-    FASTAPI_PORT = os.getenv("FASTAPI_PORT")
+    FASTAPI_HOST = str(os.getenv("FASTAPI_HOST"))
+    FASTAPI_PORT = int(os.getenv("FASTAPI_PORT"))
 
     uvicorn.run("main:app", host=FASTAPI_HOST, port=FASTAPI_PORT, reload=True)
